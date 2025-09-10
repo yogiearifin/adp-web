@@ -1,12 +1,7 @@
-"use client";
-
 export default function Home() {
-    const token = localStorage.getItem("token");
-
   return (
-    <div>
-      {token && <h2>Welcome, User!</h2>}
-      <h1>Adb Bank</h1>
+    <div className="flex flex-col justify-center items-center h-screen text-center">
+      <h1 className="text-3xl font-bold">Adb Bank</h1>
     </div>
   );
 }

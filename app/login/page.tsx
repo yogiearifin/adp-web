@@ -9,11 +9,29 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [secureWord, setSecureWord] = useState("");
   const [expires, setExpires] = useState<number | null>(null);
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [countdown, setCountdown] = useState(0);
+  const [authChecked, setAuthChecked] = useState(false);
   const router = useRouter();
+
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      if (token) {
+        router.replace("/");
+        return;
+      }
+      setAuthChecked(true);
+    }
+  }, [router]);
 
   useEffect(() => {
     if (expires) {
@@ -50,6 +68,9 @@ const Login = () => {
       if (res.ok) {
         setSecureWord(data.secureWord);
         setExpires(data.expires);
+        setCountdown(
+          Math.max(0, Math.floor((data.expires - Date.now()) / 1000))
+        );
         setStep(2);
       } else {
         setError(data.error || "Failed to get secure word");
@@ -85,7 +106,7 @@ const Login = () => {
       const data = await res.json();
 
       if (res.ok && data.mfaRequired) {
-        setStep(4); 
+        setStep(4);
       } else if (res.ok && data.token) {
         localStorage.setItem("token", data.token);
         router.push("/");
@@ -112,7 +133,14 @@ const Login = () => {
       const data = await res.json();
       if (res.ok && data.token) {
         localStorage.setItem("token", data.token);
-        router.push("/");
+        window.dispatchEvent(new Event("auth"));
+        setStep(5);
+        setTimeout(() => {
+          router.push("/dashboard");
+        }, 3000);
+      } else if (res.status === 423) {
+        setError(data.error || "Account locked. Try later.");
+        return;
       } else {
         setError(data.error || "MFA failed");
       }
@@ -122,6 +150,8 @@ const Login = () => {
       setLoading(false);
     }
   };
+
+  if (!authChecked) return null;
 
   return (
     <div className="flex items-center justify-center min-h-screen">
@@ -138,7 +168,6 @@ const Login = () => {
         }
       >
         <h1 className="text-xl font-semibold text-black">Login</h1>
-
         {step === 1 && (
           <>
             <input
@@ -158,16 +187,11 @@ const Login = () => {
             </button>
           </>
         )}
-
         {error && <div className="text-red-500 text-sm">{error}</div>}
-
         {step === 2 && secureWord && (
           <>
             <div className="text-green-600 text-sm break-all">
               Secure Word: {secureWord}
-            </div>
-            <div className="text-yellow-600 text-xs">
-              Secure word will expire in {countdown} seconds.
             </div>
             <button
               type="button"
@@ -178,7 +202,6 @@ const Login = () => {
             </button>
           </>
         )}
-
         {step === 3 && (
           <>
             <input
@@ -198,26 +221,67 @@ const Login = () => {
             </button>
           </>
         )}
-
         {step === 4 && (
           <>
-            <input
-              type="text"
-              placeholder="MFA Code (6 digits)"
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value)}
-              className="border p-2 rounded text-black"
-              required
-              maxLength={6}
-            />
+            <div className="flex justify-center gap-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <input
+                  key={i}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
+                  value={mfaCode[i] || ""}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/, "");
+                    const newCode =
+                      mfaCode.substring(0, i) + val + mfaCode.substring(i + 1);
+                    setMfaCode(newCode);
+                    if (
+                      val &&
+                      e.target.nextElementSibling instanceof HTMLInputElement
+                    ) {
+                      e.target.nextElementSibling.focus();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Backspace" &&
+                      !mfaCode[i] &&
+                      e.currentTarget.previousElementSibling instanceof
+                        HTMLInputElement
+                    ) {
+                      e.currentTarget.previousElementSibling.focus();
+                    }
+                  }}
+                  className="w-10 h-12 text-center border rounded text-black text-lg"
+                />
+              ))}
+            </div>
+            <div className="text-gray-500 text-xs text-center mt-2">
+              For testing, use <strong>123456</strong>
+            </div>
             <button
               type="submit"
-              className="bg-blue-600 text-white py-2 rounded hover:bg-blue-700 transition"
+              className="bg-blue-600 text-white py-2 rounded hover:bg-blue-700 transition mt-4"
               disabled={loading}
             >
               {loading ? "Verifying..." : "Verify MFA"}
             </button>
           </>
+        )}
+        {mounted && step >= 2 && step !== 5 && (
+          <>
+            {countdown > 0 && (
+              <div className="text-yellow-600 text-xs mt-2">
+                Secure word will expire in {countdown} seconds.
+              </div>
+            )}
+          </>
+        )}
+        {step === 5 && (
+          <div className="text-green-600 text-center font-semibold">
+            ✅ Login successful! Redirecting...
+          </div>
         )}
       </form>
     </div>
